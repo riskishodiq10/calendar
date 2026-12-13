@@ -78,6 +78,19 @@
   .primary { padding:9px 18px; border:0; border-radius:8px; background:var(--accent); color:var(--accent-text); }
   .warn { color:#b45309; font-size:.85rem; margin:8px 0 0; }
   .note { color:var(--muted); font-size:.8rem; }
+
+  /* Warna Before (biru) dan After (hijau) */
+  :root { --blue:#2f7be0; --blue-soft:#e3eefc; --blue-text:#14509c; --green:#2e9d5b; --green-soft:#e0f4e8; --green-text:#17683a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --blue:#5a9bf0; --blue-soft:#1d3350; --blue-text:#a9cdff; --green:#4cba7b; --green-soft:#1c3a2a; --green-text:#9be0b5; }
+  }
+  .ddb.c-before { background:var(--blue-soft); color:var(--blue-text); border-color:var(--blue); }
+  .ddb.c-after { background:var(--green-soft); color:var(--green-text); border-color:var(--green); }
+  .ddl button.c-before { color:var(--blue-text); }
+  .ddl button.c-after { color:var(--green-text); }
+  .ddl button.c-before:hover, .ddl button.c-before.on { background:var(--blue-soft); }
+  .ddl button.c-after:hover, .ddl button.c-after.on { background:var(--green-soft); }
+  .flag { width:18px; height:12px; vertical-align:-2px; margin-right:4px; border:1px solid rgba(128,128,128,.45); border-radius:2px; }
 </style>
 </head>
 <body class="home">
@@ -88,8 +101,8 @@
   <div id="vMenu">
     <p class="sub">Pilih jenis estimasi yang ingin dihitung.</p>
     <div class="menu">
-      <button type="button" data-go="pack">Pengemasan<small>Normal, pre-order, request created</small></button>
-      <button type="button" data-go="kirim">Pengiriman<small>Singapore, Malaysia, Philippines</small></button>
+      <button type="button" data-go="pack">Pengemasan<small>Normal, pre-order, 5DD, FBS</small></button>
+      <button type="button" data-go="kirim">Pengiriman<small>Singapore, Malaysia, Philippines, Thailand, Taiwan</small></button>
     </div>
   </div>
 
@@ -114,14 +127,19 @@
           </div>
         </div>
 
+        <label class="t">Status pengemasan</label>
+        <div id="ddStatusPack"></div>
+
         <div id="boxCut">
-          <label class="t">Waktu pesanan masuk</label>
+          <label class="t" id="lblCut">Waktu pesanan masuk</label>
           <div id="ddCut"></div>
         </div>
 
-        <div id="boxRC" hidden>
+        <div id="boxNegara" hidden>
           <label class="t">Negara</label>
           <div id="ddRcNegara"></div>
+        </div>
+        <div id="boxKurir" hidden>
           <label class="t">Jasa kirim</label>
           <div id="ddRcKurir"></div>
         </div>
@@ -159,6 +177,10 @@
         <div id="ddOpsi"></div>
         <label class="t">Status paket</label>
         <div id="ddStatus"></div>
+        <div id="boxKurirK" hidden>
+          <label class="t">Jasa kirim</label>
+          <div id="ddKurirK"></div>
+        </div>
         <label class="t">Tanggal pengiriman <span class="note" id="hintPaid"></span></label>
         <div id="calKirim"></div>
       </div>
@@ -187,13 +209,15 @@
    ========================================================= */
 const COVER_FROM = "2026-11-01", COVER_TO = "2027-12-31";
 
+// Libur bulan DESEMBER (2026 & 2027) mengikuti data perusahaan:
+//  ID & SG & MY & TW = 25 Des saja, PH = 24, 25, 30, 31 Des.
 const LIBUR = {
   ID: [ // SKB 3 Menteri (libur nasional + cuti bersama)
-    "2026-12-24","2026-12-25",
+    "2026-12-25",
     "2027-01-01","2027-01-05","2027-02-05","2027-02-06","2027-03-08","2027-03-09","2027-03-10","2027-03-11",
     "2027-03-12","2027-03-15","2027-03-25","2027-03-26","2027-03-28","2027-05-01","2027-05-06","2027-05-17",
     "2027-05-18","2027-05-19","2027-05-20","2027-06-01","2027-06-06","2027-08-15","2027-08-17",
-    "2027-12-24","2027-12-25","2027-12-26"
+    "2027-12-25"
   ],
   SG: [ // MOM Singapore
     "2026-11-09","2026-12-25",
@@ -207,14 +231,36 @@ const LIBUR = {
     "2027-12-25"
   ],
   PH: [ // Proclamation 1006 (2026) & 1427 (2027). Eid'l Fitr/Adha belum ditetapkan
-    "2026-11-02","2026-11-30","2026-12-08","2026-12-24","2026-12-25","2026-12-30","2026-12-31",
+    "2026-11-02","2026-11-30","2026-12-24","2026-12-25","2026-12-30","2026-12-31",
     "2027-01-01","2027-03-25","2027-03-26","2027-04-09","2027-05-01","2027-06-12","2027-08-30",
-    "2027-11-01","2027-11-02","2027-11-30","2027-12-08","2027-12-24","2027-12-25","2027-12-31"
+    "2027-11-01","2027-11-02","2027-11-30","2027-12-24","2027-12-25","2027-12-30","2027-12-31"
+  ],
+  TH: [ // Thailand: hanya TAMPILAN merah di kalender (hitungan memakai hari kalender). Sumber: Bank of Thailand + kabinet.
+    "2026-12-07","2026-12-10","2026-12-16","2026-12-31",
+    "2027-01-01","2027-02-22","2027-04-06","2027-04-13","2027-04-14","2027-04-15","2027-05-03","2027-05-04",
+    "2027-05-20","2027-06-03","2027-07-19","2027-07-28","2027-08-12","2027-10-13","2027-10-25",
+    "2027-12-06","2027-12-10","2027-12-31"
+  ],
+  TW: [ // Taiwan: Desember mengikuti data perusahaan (25 Des). Lainnya: kalender DGPA 2027
+    "2026-12-25",
+    "2027-01-01","2027-02-04","2027-02-05","2027-02-06","2027-02-07","2027-02-08","2027-02-09","2027-02-10",
+    "2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-10-11","2027-10-25",
+    "2027-12-25"
   ]
 };
 
 // Pengemasan normal & request created: tambahan hari kerja dari tanggal pesanan (0 = hari yang sama jika hari kerja)
 const NORMAL_TAMBAH = { before: 0, after: 1 };
+// 5DD (pengemasan & pengiriman), memakai kalender libur NEGARA TUJUAN:
+//  sebelum jam 2 siang = dikirim hari kerja berikutnya (day 1 = +1)
+//  sesudah jam 2 siang = dikemas hari kerja berikutnya (day 0), dikirim hari kerja setelahnya (day 1 = +2)
+const DD5_TAMBAH = { before: 1, after: 2 };
+// Pengemasan NORMAL, FBS, dan 5DD: hari tanggal pesanan (0=Minggu ... 6=Sabtu) yang WAJIB memakai kata "Saturday and Sunday".
+// Hari lain (Senin & Selasa): kata itu hanya muncul jika periodenya benar-benar melewati Sabtu/Minggu.
+// Pre-order tidak memakai aturan ini (selalu sesuai hari yang terlewati). Public holiday: muncul hanya jika terlewati.
+const HARI_NOTE_WEEKEND = [3, 4, 5, 6, 0];
+// 5DD hanya tersedia untuk negara ini
+const NEGARA_5DD = ["SG", "MY"];
 // Pre-order: tanggal paid + hari berikutnya = hari ke-1 (tanpa pembagian sebelum/sesudah jam 12)
 const PO_PILIHAN = [3, 4, 5, 6, 7, 10, 30, 60, 90];
 
@@ -227,44 +273,74 @@ const KURIR = {
         { nama:"BEST", url:"https://www.best-inc.my/track" },
         { nama:"Jifee", url:"https://jifee.com/" } ],
   SG: [ { nama:"SPX", url:"https://spx.sg/#/" },
-        { nama:"J&T", url:"https://jtsvip.jtexpress.sg/service/instanceExpressTrack" } ]
+        { nama:"J&T", url:"https://jtsvip.jtexpress.sg/service/instanceExpressTrack" } ],
+  TH: [ { nama:"SPX Express", url:"https://spx.co.th/th" },
+        { nama:"Flash Express", url:"https://www.flashexpress.co.th/en/fle/tracking" },
+        { nama:"BEST Express", url:"https://www.best-inc.co.th/track" },
+        { nama:"DHL Domestics", url:"https://www.dhl.com/th-en/home/tracking.html" },
+        { nama:"Thailand Post", url:"https://track.thailandpost.com/" } ],
+  TW: [ { nama:"Black Cat Delivery (Heimao)", url:"https://www.t-cat.com.tw/inquire/trace.aspx" },
+        { nama:"Kerry Express", url:"http://www.express.com.tw/tools/positchecking.aspx" },
+        { nama:"Hsinchu Logistics", url:"https://www.hct.com.tw/Search/SearchGoods_n.aspx" },
+        { nama:"7-11", url:"https://eservice.7-11.com.tw/E-Tracking/search.aspx" },
+        { nama:"FamilyMart", url:"https://fmec.famiport.com.tw/FP_Entrance/QueryBox" },
+        { nama:"Hi-Life", url:"https://www.hilife.com.tw/page/index" } ]
 };
 
 // Opsi pengiriman per negara. Urutan pertama = pilihan awal (Standard Internasional).
-// n = hari kerja, cutoff = "before"/"after" (hanya 5DD). PH tidak punya 5DD.
+// n = lama, kalender:true = hitungan hari KALENDER (bukan hari kerja), cutoff = "before"/"after" (hanya 5DD),
+// fbs:true = status paket otomatis 3PL Overseas dengan makro FBS. PH tidak punya 5DD.
 const NEGARA = {
   SG: { nama:"Singapore", opsi:[
     { label:"Standard Internasional", n:25 },
     { label:"Doorstep Delivery", n:10 },
-    { label:"5DD sebelum jam 2", n:5, cutoff:"before", dd5:true },
-    { label:"5DD sesudah jam 2", n:5, cutoff:"after", dd5:true } ]},
+    { label:"5DD Before 2PM", n:5, cutoff:"before", dd5:true },
+    { label:"5DD After 2PM", n:5, cutoff:"after", dd5:true } ]},
   MY: { nama:"Malaysia", opsi:[
-    { label:"Standard Internasional", n:25 },
-    { label:"Doorstep Delivery", n:10 },
-    { label:"5DD sebelum jam 2", n:5, cutoff:"before", dd5:true },
-    { label:"5DD sesudah jam 2", n:5, cutoff:"after", dd5:true } ]},
+    { label:"Standard Internasional & Doorstep", n:25 },
+    { label:"Standard Local FBS", n:7, kalender:true, fbs:true },
+    { label:"5DD Before 2PM", n:5, cutoff:"before", dd5:true },
+    { label:"5DD After 2PM", n:5, cutoff:"after", dd5:true } ]},
   PH: { nama:"Philippines", opsi:[
     { label:"Standard Internasional & Doorstep", n:18 },
-    { label:"Standard Local FBS", n:12 } ]}
+    { label:"Standard Local FBS", n:12, fbs:true } ]},
+  // Thailand & Taiwan: hanya Standard Internasional. n = maksimal, min = tercepat.
+  TH: { nama:"Thailand", opsi:[
+    { label:"Standard Internasional", n:15, min:7, kalender:true } ]},   // 7-15 hari KALENDER
+  TW: { nama:"Taiwan", opsi:[
+    { label:"Standard Internasional", n:14, min:5 } ]}                   // 5-14 hari kerja
 };
 
-// Makro pengemasan. m = tanggal maksimal (English), n = lama pre-order, url = link tracking jasa kirim
-const MAKRO_NORMAL = (m) =>
-`For now, your order with SN xxxx is will be packed. It takes 1 working days (Saturday and Sunday, Public Holiday are not included). Maximum your package will ship on ${m} But, it can be faster than the estimation.`;
+// Makro pengemasan. m = tanggal maksimal (English), n = lama pre-order, sk = info hari yang terlewati (weekend/libur)
+// Kata "Saturday / Sunday / Public Holiday" HANYA muncul jika periode hitungan benar-benar melewatinya.
+const MAKRO_NORMAL = (m, sk) => {
+  const L = skipNames(sk, { sat:"Saturday", sun:"Sunday", hol:"Public Holiday" });
+  const note = L.length ? ` (${joinList(L, "and")} ${isAre(L)} not included)` : "";
+  return `For now, your order with SN xxxx is will be packed. It takes 1 working days${note}. Maximum your package will ship on ${m} But, it can be faster than the estimation.`;
+};
 const PESAN_PACK = {
-  normal: (m) => MAKRO_NORMAL(m),
-  po: (m, n) =>
-`The product you are ordering is Pre-order ${n} working days not include Saturday and Sunday, or Public Holiday.
+  normal: MAKRO_NORMAL,
+  po: (m, n, sk) => {
+    const L = skipNames(sk, { sat:"Saturday", sun:"Sunday", hol:"Public Holiday" });
+    const note = L.length ? ` not include ${joinList(L, "or")}` : "";
+    return `The product you are ordering is Pre-order ${n} working days${note}.
 
-For now, your order with SN xxxx is will be packed. Maximum your package will ship on ${m} But, it can be faster than the estimation.😊👌🙏`,
-  rc: (m, url) =>
-`${MAKRO_NORMAL(m)}
-
-Don't worry, your order is already packed. Your order has been integrated with the delivery service and can be tracked using the airwaybill number XXXXXXXXXXXXXX at ${url}. Currently, your order is waiting to be picked up by the courier. Please wait ya dear😊🙏🙏`
+For now, your order with SN xxxx is will be packed. Maximum your package will ship on ${m} But, it can be faster than the estimation.😊👌🙏`;
+  },
+  dd5: (m, sk) => {
+    const L = skipNames(sk, { sat:"Saturday", sun:"Sunday", hol:"public holidays" });
+    const note = L.length ? ` ${joinList(L, ",")} ${isAre(L)} not included ya dear.` : "";
+    return `Your order XXXXXX will be shipped out on ${m} for the estimation ya dear. The shipping process will take 5 working days.${note} Don't worry dear, it could be faster too.😊🙏`;
+  }
 };
+// Paragraf tambahan untuk "Request created". end = penutup emoji (berbeda tiap jenis)
+const ENDER = { normal:"😊🙏🙏", fbs:"😊🙏🙏", po:"😊🙏", dd5:"😊" };
+const kurirPara = (url, end) =>
+`Don't worry, your order is already packed. Your order has been integrated with the delivery service and can be tracked using the airwaybill number XXXXXXXXXXXXXX at ${url}. Currently, your order is waiting to be picked up by the courier. Please wait ya dear${end}`;
 
-// Makro pengiriman. m = tanggal maksimal, c = nama negara. Opsi 5DD otomatis memakai makro "5dd".
-const CS = "For detailed information you can contact Shopee Customer Service. 🙏";
+// Makro pengiriman. m = tanggal maksimal, c = nama negara, kode = SG/MY/PH, url = link tracking jasa kirim.
+// Opsi 5DD otomatis memakai makro "5DD", opsi FBS memakai MAKRO_FBS (status paket tidak dipakai).
+const CS = "𝙋𝙡𝙚𝙖𝙨𝙚 𝙘𝙤𝙣𝙩𝙖𝙘𝙩 𝙎𝙝𝙤𝙥𝙚𝙚 𝘾𝙪𝙨𝙩𝙤𝙢𝙚𝙧 𝙎𝙚𝙧𝙫𝙞𝙘𝙚 𝙩𝙝𝙖𝙩 𝙘𝙖𝙣 𝙝𝙚𝙡𝙥 𝙮𝙤𝙪 𝙬𝙞𝙩𝙝 𝙙𝙚𝙩𝙖𝙞𝙡𝙚𝙙 𝙩𝙧𝙖𝙘𝙠𝙞𝙣𝙜 𝙞𝙣𝙛𝙤𝙧𝙢𝙖𝙩𝙞𝙤𝙣 🙏";
 const BACKLOG = "Please note that the delivery estimate may change due to operational queues or parcel backlog at the sorting center. 🙏";
 const TEMPLATE = {
   "3pl-id": { nama:"3PL Indonesia", isi:(m)=>
@@ -279,21 +355,58 @@ ${BACKLOG} Your order is still within the normal delivery timeframe provided by 
 Your order is currently in the sorting process at Shopee's warehouse. Please wait for the earliest estimated date, which is XXXXXXX, and the estimated maximum delivery date is ${m}. The sorting process is carried out to ensure that the order is shipped in good condition, and the timeline may vary depending on the warehouse's operational queue. ${BACKLOG}
 
 Your order is still within the normal delivery timeframe. Thank you for your patience and understanding. 🙏🙏` },
-  "sls": { nama:"SLS / Handover", isi:(m)=>
+  "sls": { nama:"SLS / Handover", isi:(m, c, kode)=>
 `Since the international shipping process is handled by the Courier/Delivery Service and not by the seller, we are unable to control the delivery progress. ${CS}
 
 Your order is currently in the sorting process for shipment to the destination country and is no longer located in Indonesia, and the order is still within the normal delivery estimate. Kindly allow time for the delivery process for the earliest estimated date, which is XXXXXXX, and the estimated maximum delivery date is ${m}. ${BACKLOG}
 
-If your tracking still shows 'Jakarta', it only indicates the last recorded location before dispatch. Your parcel has already left Jakarta and is on its way to your country. 🙏 Your order is still within the normal delivery timeframe. We sincerely appreciate your patience and understanding while your parcel is in transit. 🙏🙏` },
-  "3pl-overseas": { nama:"3PL Overseas", isi:(m,c)=>
+${(kode !== "PH")
+  ? "Your parcel is on its way to your country.🙏 Your order is still within the normal delivery timeframe. We sincerely appreciate your patience and understanding while your parcel is in transit. 🙏🙏"
+  : "If your tracking still shows 'Jakarta', it only indicates the last recorded location before dispatch. Your parcel has already left Jakarta and is on its way to your country. 🙏 Your order is still within the normal delivery timeframe. We sincerely appreciate your patience and understanding while your parcel is in transit. 🙏🙏"}` },
+  "3pl-overseas": { nama:"3PL Overseas", isi:(m, c, kode, url)=>
 `Since the international shipping process is handled by the Courier/Delivery Service and not by the seller, we are unable to control the delivery progress. ${CS}
 
-Your order has arrived in ${c} and is now being handled by the local courier. You can track it using tracking number XXXXXXXXX via XXXXXXX. The earliest estimated delivery date is XXXXXXXX, and the maximum estimated delivery date is ${m}.
+Your order has arrived in ${c} and is now being handled by the local courier. You can track it using tracking number XXXXXXXXX via ${url}. The earliest estimated delivery date is XXXXXXXX.
 
 ${BACKLOG} Your order is still within the normal delivery timeframe. Thank you for your patience and understanding. 🙏🙏` }
 };
-const MAKRO_5DD = (m) =>
-`For now, your order with SN xxxx is already shipped. The delivery process from Indonesia takes 5 working days (It's not include Saturdays/Sundays/public holidays.) since it was sent by the seller and the maximum estimate you will receive is ${m}, you don't need to worry because it can be faster.♥️`;
+// Makro Standard Local FBS (MY dan PH): hanya status 3PL Overseas
+const MAKRO_FBS = (url) =>
+`Since the international shipping process is handled by the Courier/Delivery Service and not by the seller, we are unable to control the delivery progress. ${CS}
+
+Your order is now being handled by the local courier. You can track it using tracking number XXXXXXXXX via ${url}. The earliest estimated delivery date is XXXXXXXX
+
+${BACKLOG} Your order is still within the normal delivery timeframe. Thank you for your patience and understanding. 🙏🙏`;
+// Makro 5DD per status paket (Malaysia & Singapore). m = tanggal maksimal, c = negara, url = link jasa kirim,
+// sisa = sisa hari kerja dari hari ini sampai tanggal maksimal. Makro Warehouse: XXXX (sisa sampai sorting center) diisi manual.
+const CS5 = "𝒇𝒐𝒓 𝒅𝒆𝒕𝒂𝒊𝒍𝒆𝒅 𝒊𝒏𝒇𝒐𝒓𝒎𝒂𝒕𝒊𝒐𝒏 𝒚𝒐𝒖 𝒄𝒂𝒏 𝒄𝒐𝒏𝒕𝒂𝒄𝒕 𝑺𝒉𝒐𝒑𝒆𝒆 𝒐𝒇 𝑪𝒖𝒔𝒕𝒐𝒎𝒆𝒓 𝑺𝒆𝒓𝒗𝒊𝒄𝒆. 🙏";
+const INTRO5 = `Since the delivery process is handled by the courier and not directly by our store/seller, we are unable to control or speed up the shipment, and our access to detailed delivery updates is limited, ${CS5}`;
+const TEMPLATE_5DD = {
+  "3pl-id": { nama:"3PL Indonesia", isi:(m, c, kode, url, sisa)=>
+`${INTRO5}
+
+Your order has been shipped to the sorting center. Once it arrives at the Domestic Sorting Center, it will undergo sorting before being forwarded to your address. The remaining delivery time is approximately ${sisa} working days. Kindly wait until the estimated maximum delivery date ${m}. 🙏
+
+Delivery estimates may slightly change due to courier sorting queues, but your parcel remains within the normal delivery timeframe. Thank you for your patience and understanding! 🙏` },
+  "warehouse": { nama:"Warehouse ID", isi:(m)=>
+`${INTRO5}
+
+Your parcel is currently in the sorting queue at Shopee’s warehouse. The remaining delivery time is approximately XXXX working days, calculated until reaching the sorting center. Kindly wait until the estimated maximum delivery date ${m}. 🙏
+
+Once completed, it will proceed to the next delivery stage. Rest assured, your order is moving normally within the standard delivery timeframe. Thank you for your patience and understanding! 🙏` },
+  "sls": { nama:"SLS / Handover", isi:(m, c, kode, url, sisa)=>
+`${INTRO5}
+
+Your parcel is no longer in Indonesia and is undergoing sorting for shipment to your destination country. The remaining delivery time is approximately ${sisa} working days. Kindly wait until the estimated maximum delivery date ${m}. Please note that delays may occur due to courier sorting center backlogs. 🙏
+
+Rest assured, your parcel is on its way to your country and remains within the normal delivery timeframe. Thank you for your patience and understanding! 🙏` },
+  "3pl-overseas": { nama:"3PL Overseas", isi:(m, c, kode, url)=>
+`${INTRO5}
+
+Your order has arrived in ${c} and is currently being processed by the local delivery service. You can monitor your shipment using tracking number XXXXXX via ${url}. The maximum estimated delivery date is ${m}.🙏
+
+Operational queues or parcel backlogs at the sorting hub may cause minor changes to the estimated dates, but your package remains within the expected timeframe. We truly appreciate your continued patience! 🙏` },
+};
 
 /* =========================================================
    LOGIKA: biasanya tidak perlu diubah
@@ -310,6 +423,50 @@ const fID = new Intl.DateTimeFormat("id-ID", { weekday:"long", day:"numeric", mo
 const fEN = new Intl.DateTimeFormat("en-US", { day:"numeric", month:"long", year:"numeric" });
 const fBulan = new Intl.DateTimeFormat("id-ID", { month:"long", year:"numeric" });
 const today0 = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
+
+/* Hari yang terlewati (weekend / libur) pada periode from (termasuk) s.d. to (tidak termasuk) */
+/* Bendera (SVG, tampil di semua perangkat) dan ikon status paket */
+function flag(code) {
+  let s = "";
+  if (code === "ID") s = '<rect width="30" height="10" fill="#e70011"/><rect y="10" width="30" height="10" fill="#fff"/>';
+  else if (code === "PH") s = '<rect width="30" height="10" fill="#0038a8"/><rect y="10" width="30" height="10" fill="#ce1126"/><path d="M0 0L17 10L0 20Z" fill="#fff"/><circle cx="5.5" cy="10" r="2.3" fill="#fcd116"/>';
+  else if (code === "SG") s = '<rect width="30" height="10" fill="#ef3340"/><rect y="10" width="30" height="10" fill="#fff"/><circle cx="7" cy="5" r="3.4" fill="#fff"/><circle cx="8.5" cy="5" r="3" fill="#ef3340"/><g fill="#fff"><circle cx="11.2" cy="2.7" r=".7"/><circle cx="13.1" cy="4.2" r=".7"/><circle cx="12.4" cy="6.5" r=".7"/><circle cx="10" cy="6.5" r=".7"/><circle cx="9.3" cy="4.2" r=".7"/></g>';
+  else if (code === "TH") s = '<rect width="30" height="20" fill="#a51931"/><rect y="3.33" width="30" height="13.34" fill="#f4f5f8"/><rect y="6.67" width="30" height="6.66" fill="#2d2a4a"/>';
+  else if (code === "TW") s = '<rect width="30" height="20" fill="#fe0000"/><rect width="15" height="10" fill="#000095"/><circle cx="7.5" cy="5" r="3.1" fill="#fff"/><circle cx="7.5" cy="5" r="2.4" fill="#000095"/><circle cx="7.5" cy="5" r="1.9" fill="#fff"/>';
+  else if (code === "MY") {
+    s = '<rect width="30" height="20" fill="#cc0001"/>';
+    for (let i = 1; i < 14; i += 2) s += `<rect y="${(i * 20 / 14).toFixed(2)}" width="30" height="${(20 / 14).toFixed(2)}" fill="#fff"/>`;
+    s += '<rect width="15" height="11.4" fill="#010066"/><circle cx="6" cy="5.7" r="3.3" fill="#fc0"/><circle cx="7.1" cy="5.7" r="2.7" fill="#010066"/><circle cx="10.6" cy="5.7" r="1.1" fill="#fc0"/>';
+  }
+  return `<svg class="flag" viewBox="0 0 30 20" aria-hidden="true">${s}</svg>`;
+}
+// 3PL Indonesia = bendera Indonesia, Warehouse = gudang, SLS/Handover = pesawat, 3PL Overseas = bendera negara tujuan
+const statusIcon = (key, negara) => key === "3pl-id" ? flag("ID") : key === "warehouse" ? "🏭" : key === "sls" ? "✈️" : flag(negara);
+const statusLabel = (key, nama, negara) => `${statusIcon(key, negara)} ${nama}`;
+
+function skipInfo(from, to, cal) {
+  const s = { sat:false, sun:false, hol:false }, d = new Date(from);
+  while (d < to) {
+    const w = d.getDay();
+    if (w === 6) s.sat = true; else if (w === 0) s.sun = true; else if (cal.has(iso(d))) s.hol = true;
+    d.setDate(d.getDate() + 1);
+  }
+  return s;
+}
+const skipNames = (s, w) => [s.sat && w.sat, s.sun && w.sun, s.hol && w.hol].filter(Boolean);
+function joinList(a, j) {
+  if (a.length <= 1) return a.join("");
+  if (j === ",") return a.join(", ");
+  if (a.length === 2) return `${a[0]} ${j} ${a[1]}`;
+  return `${a.slice(0, -1).join(", ")}${j === "or" ? "," : ""} ${j} ${a[a.length - 1]}`;
+}
+const isAre = (a) => (a.length > 1 || /s$/.test(a[0])) ? "are" : "is";
+// Rabu-Minggu: Saturday & Sunday selalu disebut. Senin-Selasa: hanya jika benar-benar terlewati.
+// Public holiday: sesuai hasil hitung.
+function trimWeekend(sk, sel) {
+  if (HARI_NOTE_WEEKEND.includes(sel.getDay())) { sk.sat = true; sk.sun = true; }
+  return sk;
+}
 
 /* Kalender klik */
 function makeCalendar(el, getCal, onPick) {
@@ -350,9 +507,9 @@ function fillSeg(el, items, cur) {
 function closeDD() { document.querySelectorAll(".ddl").forEach(l => l.hidden = true); }
 function setDD(el, items, cur, disabled, labelOverride) {
   const found = items.find(([v]) => String(v) === String(cur)) || items[0];
-  el.innerHTML = `<div class="dd"><button type="button" class="ddb" aria-haspopup="listbox" ${disabled ? "disabled" : ""}>${labelOverride || found[1]} ▾</button>
-    <div class="ddl" role="listbox" hidden>${items.map(([v, t]) =>
-      `<button type="button" role="option" data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${t}</button>`).join("")}</div></div>`;
+  el.innerHTML = `<div class="dd"><button type="button" class="ddb ${found[2] || ""}" aria-haspopup="listbox" ${disabled ? "disabled" : ""}>${labelOverride || found[1]} ▾</button>
+    <div class="ddl" role="listbox" hidden>${items.map(([v, t, c]) =>
+      `<button type="button" role="option" data-v="${v}" class="${String(v) === String(cur) ? "on " : ""}${c || ""}">${t}</button>`).join("")}</div></div>`;
 }
 function onDD(el, onChange) {
   el.addEventListener("click", (e) => {
@@ -384,40 +541,62 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ---------- PENGEMASAN ---------- */
-const P = { tipe:"normal", cut:"before", po:30, rcNegara:"PH", rcKurir:0 };
-const CUT_ITEMS = [["before", "Sebelum jam 12 siang"], ["after", "Sesudah jam 12 siang"]];
+const P = { tipe:"normal", status:"ready", cut:"before", po:30, negara:"PH", kurir:0 };
+const TIPE_ITEMS = [["normal", "Normal"], ["po", "Pre-order"], ["dd5", "5DD"], ["fbs", "FBS"]];
+const STATUS_ITEMS = [["ready", "Ready"], ["rc", "Request created"]];
+const cutItems = () => P.tipe === "dd5"
+  ? [["before", "Before 2PM", "c-before"], ["after", "After 2PM", "c-after"]]
+  : [["before", "Before 12PM", "c-before"], ["after", "After 12PM", "c-after"]];
 
 function hitungPack() {
-  const sel = calPack.get(), cal = CAL.ID;
-  fillSeg($("segTipe"), [["normal","Normal"],["po","Pre-order"],["rc","Request created"]], P.tipe);
+  const sel = calPack.get(), ID = CAL.ID, dd5 = P.tipe === "dd5", fbs = P.tipe === "fbs";
+  if (dd5 && !NEGARA_5DD.includes(P.negara)) { P.negara = NEGARA_5DD[0]; P.kurir = 0; }
+  const daftar = dd5 ? NEGARA_5DD : Object.keys(NEGARA);
+  const cN = CAL[P.negara], nama = NEGARA[P.negara].nama;
+  fillSeg($("segTipe"), TIPE_ITEMS, P.tipe);
   fillSeg($("segPO"), PO_PILIHAN.map(n => [n, n]), P.po);
-  setDD($("ddCut"), CUT_ITEMS, P.cut);
-  setDD($("ddRcNegara"), Object.entries(NEGARA).map(([k, c]) => [k, c.nama]), P.rcNegara);
-  setDD($("ddRcKurir"), KURIR[P.rcNegara].map((k, i) => [i, k.nama]), P.rcKurir);
+  setDD($("ddStatusPack"), STATUS_ITEMS, P.status);
+  setDD($("ddCut"), cutItems(), P.cut);
+  setDD($("ddRcNegara"), daftar.map(k => [k, NEGARA[k].nama]), P.negara);
+  setDD($("ddRcKurir"), KURIR[P.negara].map((k, i) => [i, k.nama]), P.kurir);
   if (document.activeElement !== $("poInput")) $("poInput").value = P.po;
   $("boxPO").hidden = P.tipe !== "po";
   $("boxCut").hidden = P.tipe === "po";
-  $("boxRC").hidden = P.tipe !== "rc";
+  $("boxNegara").hidden = !(P.status === "rc" || dd5 || fbs); // 5DD dan FBS memakai kalender negara tujuan
+  $("boxKurir").hidden = P.status !== "rc";
   $("lblTglPack").textContent = P.tipe === "po" ? "Tanggal paid" : "Tanggal pesanan";
 
-  let max, info, msg, note = "";
+  const waktu = `${P.cut === "before" ? "Before" : "After"} ${dd5 ? "2PM" : "12PM"}`;
+  const tambah = (cfg, cal) => { const n = cfg[P.cut]; return n === 0 ? (isWork(sel, cal) ? sel : nextWD(sel, cal)) : addWD(sel, n, cal); };
+  let max, sk, msg, info;
   if (P.tipe === "po") {
-    max = addWD(sel, P.po, cal); // hari berikutnya setelah paid = hari ke-1
-    info = `Paid ${fID.format(sel)}. Hari berikutnya = hari ke-1, pre-order ${P.po} hari kerja.`;
-    msg = PESAN_PACK.po(fEN.format(max), P.po);
+    max = addWD(sel, P.po, ID); // hari berikutnya setelah paid = hari ke-1
+    sk = skipInfo(sel, max, ID); // sesuai hari yang benar-benar terlewati
+    msg = PESAN_PACK.po(fEN.format(max), P.po, sk);
+    info = `Paid ${fID.format(sel)}. Hari berikutnya = hari ke-1, pre-order ${P.po} hari kerja (kalender Indonesia).`;
+  } else if (P.tipe === "normal") {
+    max = tambah(NORMAL_TAMBAH, ID);
+    sk = trimWeekend(skipInfo(sel, max, ID), sel);
+    msg = PESAN_PACK.normal(fEN.format(max), sk);
+    info = `Pesanan ${fID.format(sel)}, ${waktu}, pengemasan normal (kalender Indonesia).`;
+  } else if (fbs) {
+    max = tambah(NORMAL_TAMBAH, cN);
+    sk = trimWeekend(skipInfo(sel, max, cN), sel);
+    msg = PESAN_PACK.normal(fEN.format(max), sk);
+    info = `Pesanan ${fID.format(sel)}, ${waktu}, FBS ${nama} (kalender ${nama}).`;
   } else {
-    const n = NORMAL_TAMBAH[P.cut];
-    max = n === 0 ? (isWork(sel, cal) ? sel : nextWD(sel, cal)) : addWD(sel, n, cal);
-    const waktu = `${P.cut === "before" ? "sebelum" : "sesudah"} jam 12 siang`;
-    if (P.tipe === "normal") {
-      info = `Pesanan ${fID.format(sel)}, ${waktu}, pengemasan normal.`;
-      msg = PESAN_PACK.normal(fEN.format(max));
-    } else {
-      const k = KURIR[P.rcNegara][P.rcKurir];
-      info = `Pesanan ${fID.format(sel)}, ${waktu}, request created (${NEGARA[P.rcNegara].nama}, ${k.nama}).`;
-      msg = PESAN_PACK.rc(fEN.format(max), k.url);
-      note = "Nomor airwaybill (XXXXXXXXXXXXXX) diisi manual.";
-    }
+    max = addWD(sel, DD5_TAMBAH[P.cut], cN);          // hari ke-1 = tanggal dikirim
+    sk = trimWeekend(skipInfo(sel, max, cN), sel);     // pengemasan: yang dicari adalah day 1 (tanggal dikirim)
+    msg = PESAN_PACK.dd5(fEN.format(max), sk);
+    info = `Pesanan ${fID.format(sel)}, ${waktu}, 5DD ${nama} (kalender ${nama}). ` +
+      (P.cut === "before" ? "Dikirim hari kerja berikutnya (day 1)." : "Dikemas hari kerja berikutnya (day 0), dikirim hari kerja setelahnya (day 1).");
+  }
+  let note = dd5 ? "Nomor order (XXXXXX) diisi manual. " : "";
+  if (P.status === "rc") {
+    const k = KURIR[P.negara][P.kurir];
+    msg += "\n\n" + kurirPara(k.url, ENDER[P.tipe]);
+    info += ` Request created: ${nama}, ${k.nama}.`;
+    note += "Nomor airwaybill (XXXXXXXXXXXXXX) diisi manual.";
   }
   $("pTgl").textContent = fID.format(max);
   $("pInfo").textContent = info;
@@ -425,12 +604,13 @@ function hitungPack() {
   $("pNote").textContent = note;
   $("pWarn").textContent = outOfRange(sel) || outOfRange(max) ? "Tanggal di luar data libur (Nov 2026 – Des 2027), hasil mungkin kurang akurat." : "";
 }
-const calPack = makeCalendar($("calPack"), () => CAL.ID, hitungPack);
-seg($("segTipe"), v => { P.tipe = v; hitungPack(); });
+const calPack = makeCalendar($("calPack"), () => P.tipe === "normal" || P.tipe === "po" ? CAL.ID : CAL[P.negara], hitungPack);
+seg($("segTipe"), v => { P.tipe = v; hitungPack(); calPack.refresh(); });
 seg($("segPO"), v => { P.po = Number(v); hitungPack(); });
+onDD($("ddStatusPack"), v => { P.status = v; hitungPack(); });
 onDD($("ddCut"), v => { P.cut = v; hitungPack(); });
-onDD($("ddRcNegara"), v => { P.rcNegara = v; P.rcKurir = 0; hitungPack(); });
-onDD($("ddRcKurir"), v => { P.rcKurir = Number(v); hitungPack(); });
+onDD($("ddRcNegara"), v => { P.negara = v; P.kurir = 0; hitungPack(); calPack.refresh(); });
+onDD($("ddRcKurir"), v => { P.kurir = Number(v); hitungPack(); });
 $("poMin").addEventListener("click", () => { P.po = Math.max(1, P.po - 1); hitungPack(); });
 $("poPlus").addEventListener("click", () => { P.po = Math.min(365, P.po + 1); hitungPack(); });
 $("poInput").addEventListener("input", (e) => {
@@ -440,29 +620,48 @@ $("poInput").addEventListener("input", (e) => {
 $("poInput").addEventListener("blur", () => { $("poInput").value = P.po; });
 
 /* ---------- PENGIRIMAN ---------- */
-const K = { negara:"SG", opsi:0, status:"3pl-id" };
+const K = { negara:"SG", opsi:0, status:"3pl-id", kurir:0 };
 const opsiAktif = () => NEGARA[K.negara].opsi[K.opsi];
 
 function hitungKirim() {
-  const sel = calKirim.get(), cal = CAL[K.negara], o = opsiAktif(), t = today0();
+  const sel = calKirim.get(), cal = CAL[K.negara], o = opsiAktif(), t = today0(), nama = NEGARA[K.negara].nama;
+  const daftarStatus = o.dd5 ? TEMPLATE_5DD : TEMPLATE;   // 5DD punya makro sendiri per status
+  const status = o.fbs ? "3pl-overseas" : (daftarStatus[K.status] ? K.status : "3pl-id");
+  const perluKurir = status === "3pl-overseas";
+  if (K.kurir >= KURIR[K.negara].length) K.kurir = 0;
+  const kurir = KURIR[K.negara][K.kurir];
   fillSeg($("segNegara"), Object.entries(NEGARA).map(([k, c]) => [k, c.nama]), K.negara);
-  setDD($("ddOpsi"), NEGARA[K.negara].opsi.map((x, i) => [i, x.label]), K.opsi);
-  setDD($("ddStatus"), Object.entries(TEMPLATE).map(([k, x]) => [k, x.nama]), K.status, !!o.dd5,
-        o.dd5 ? "Otomatis (makro 5DD)" : "");
+  setDD($("ddOpsi"), NEGARA[K.negara].opsi.map((x, i) => [i, x.label, x.cutoff ? "c-" + x.cutoff : ""]), K.opsi);
+  setDD($("ddStatus"), Object.entries(daftarStatus).map(([k, x]) => [k, statusLabel(k, x.nama, K.negara)]), status, !!o.fbs,
+        o.fbs ? `${flag(K.negara)} 3PL Overseas (otomatis untuk FBS)` : "");
+  $("boxKurirK").hidden = !perluKurir;
+  setDD($("ddKurirK"), KURIR[K.negara].map((k, i) => [i, k.nama]), K.kurir);
   $("hintPaid").textContent = o.dd5 ? "(isi tanggal paid)" : "";
 
-  const base = o.cutoff === "after" ? nextWD(sel, cal) : sel;
-  const max = addWD(base, o.n, cal);
-  const sisa = max > t ? wdBetween(t, max, cal) : 0;
+  let max, sisa, satuan, tercepat = "";
+  if (o.kalender) {                       // hitungan hari KALENDER (mis. FBS Malaysia, Thailand)
+    max = new Date(sel); max.setDate(max.getDate() + o.n);
+    if (o.min) { const mn = new Date(sel); mn.setDate(mn.getDate() + o.min); tercepat = fID.format(mn); }
+    sisa = Math.max(0, Math.round((max - t) / 86400000)); satuan = "hari kalender";
+  } else {
+    const base = o.cutoff === "after" ? nextWD(sel, cal) : sel;
+    max = addWD(base, o.n, cal);
+    if (o.min) tercepat = fID.format(addWD(base, o.min, cal));
+    sisa = max > t ? wdBetween(t, max, cal) : 0; satuan = "hari kerja";
+  }
+  const rentang = o.min ? `${o.min}–${o.n}` : `${o.n}`;
   $("kTgl").textContent = fID.format(max);
-  $("kInfo").textContent = `${NEGARA[K.negara].nama}, ${o.label} (${o.n} hari kerja). Dikirim ${fID.format(sel)}. Sisa ${sisa} hari kerja dari hari ini.`;
-  $("pesanKirim").value = o.dd5 ? MAKRO_5DD(fEN.format(max)) : TEMPLATE[K.status].isi(fEN.format(max), NEGARA[K.negara].nama);
+  $("kInfo").textContent = `${nama}, ${o.label} (${rentang} ${satuan}). Dikirim ${fID.format(sel)}. Sisa ${sisa} ${satuan} dari hari ini.` +
+    (tercepat ? ` Estimasi tercepat: ${tercepat}.` : "");
+  $("pesanKirim").value = o.fbs ? MAKRO_FBS(kurir.url)
+    : daftarStatus[status].isi(fEN.format(max), nama, K.negara, kurir.url, sisa);
   $("kWarn").textContent = outOfRange(sel) || outOfRange(max) ? "Tanggal di luar data libur (Nov 2026 – Des 2027), hasil mungkin kurang akurat." : "";
 }
 const calKirim = makeCalendar($("calKirim"), () => CAL[K.negara], hitungKirim);
-seg($("segNegara"), v => { K.negara = v; K.opsi = 0; calKirim.refresh(); hitungKirim(); });
+seg($("segNegara"), v => { K.negara = v; K.opsi = 0; K.kurir = 0; calKirim.refresh(); hitungKirim(); });
 onDD($("ddOpsi"), v => { K.opsi = Number(v); hitungKirim(); });
 onDD($("ddStatus"), v => { K.status = v; hitungKirim(); });
+onDD($("ddKurirK"), v => { K.kurir = Number(v); hitungKirim(); });
 
 hitungPack(); hitungKirim();
 </script>
